@@ -19,6 +19,7 @@
   <button id="stop">Emergency</button><button id="horn">Horn</button><button id="cam">Camera</button><button id="reset">Restart</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="environment.js"></script>
 <script>
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd3f0');
@@ -49,31 +50,7 @@ function box(w, h, d, color, x, y, z, parent = scene) {
   return m;
 }
 
-// Ground and track
-box(600, 1, 6000, '#6aa84f', 0, -0.6, -2500);
-box(5, 0.2, 6000, '#8d8478', 0, 0, -2500);
-[-0.8, 0.8].forEach(x => box(0.15, 0.2, 6000, '#4a4a52', x, 0.35, -2500));
-const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.15, 0.5), mat('#5c4033'), 3000);
-const spot = new THREE.Object3D();
-for (let i = 0; i < 3000; i++) {
-  spot.position.set(0, 0.17, 200 - i * 1.8);
-  spot.updateMatrix();
-  sleepers.setMatrixAt(i, spot.matrix);
-}
-sleepers.receiveShadow = true;
-scene.add(sleepers);
-
-// Trees
-const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.4, 3), mat('#6b4226'), 700);
-const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 6, 7), mat('#2d6a4f'), 700);
-for (let i = 0; i < 700; i++) {
-  const x = (i % 2 ? 1 : -1) * (12 + Math.random() * 60);
-  const z = 100 - Math.random() * 5200;
-  spot.position.set(x, 1.5, z); spot.updateMatrix(); trunks.setMatrixAt(i, spot.matrix);
-  spot.position.y = 5.5; spot.updateMatrix(); leaves.setMatrixAt(i, spot.matrix);
-}
-trunks.castShadow = leaves.castShadow = true;
-scene.add(trunks, leaves);
+const env = buildEnvironment(scene, renderer, camera);
 
 // Stations: red posts mark where the nose should stop
 const names = ['Maple', 'Riverside', 'Hillcrest', 'Lakeview', 'Terminus'];
@@ -241,6 +218,7 @@ function loop(t) {
   camera.lookAt(look);
   sun.position.set(30, 50, 20 - pos);
   sun.target.position.set(0, 0, -pos);
+  env.update();
   renderer.render(scene, camera);
   const lev = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
   const goal = next < 5 ? names[next] + ' in ' + Math.round(stations[next] - pos) + ' m' : 'End of line';
