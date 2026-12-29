@@ -21,6 +21,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="environment.js"></script>
 <script src="train.js"></script>
+<script src="physics.js"></script>
 <script src="lighting.js"></script>
 <script>
 const scene = new THREE.Scene();
@@ -83,12 +84,14 @@ box(4, 1.6, 1, '#d62828', 0, 1.2, -4741);
 
 const lighting = setupLighting(renderer, scene, camera, sun);
 
-let force = 0, load, shake = 0, blend = 0, yaw = 0, drag = null;
+const dynamics = makeDynamics();
+let load, shake = 0, blend = 0, yaw = 0, drag = null;
 let pos, speed, lever, next, score, dwell, msg, last, view = 0;
 function reset() {
   pos = speed = lever = next = score = dwell = 0;
   msg = 'Push Power to depart. Sound the horn at crossings.';
-  force = load = 0;
+  load = 0;
+  dynamics.reset();
   cars.forEach(c => {
     c.on = c.hit = c.horn = false;
     c.g.position.set(-12, 0, -c.at);
@@ -151,7 +154,8 @@ function update(dt) {
   updateCars(dt);
   if (dwell > 0) {
     dwell -= dt;
-    speed = force = 0;
+    speed = 0;
+    dynamics.reset();
     if (dwell <= 0) {
       next++;
       load += 12;
@@ -161,11 +165,7 @@ function update(dt) {
   }
   // power and brakes build up gradually, and passengers add mass
   const mass = 120 + load;
-  const target = lever > 0 ? lever * 30 : lever === -5 ? -240 : lever * 42;
-  force += (target - force) * Math.min(1, dt * (lever === -5 ? 4 : 1.2));
-  const traction = force > 0 ? Math.min(force, 1800 / Math.max(speed, 1)) : force;
-  let accel = traction / mass;
-  if (speed > 0) accel -= 0.02 + 0.0004 * speed * speed;
+  const accel = dynamics.accel(lever, speed, mass, dt);
   speed = Math.max(0, Math.min(35, speed + accel * dt));
   pos += speed * dt;
   if (pos >= 4740) {
@@ -201,17 +201,20 @@ function loop(t) {
   last = t;
   update(dt);
   train.position.z = -pos;
-  model.update(pos);
+  model.update(pos, speed, dt);
   blend += (view - blend) * (1 - Math.exp(-4 * dt));
   shake *= Math.exp(-3 * dt);
   train.visible = blend < 0.9;
-  train.position.x = Math.sin(pos * 0.7) * speed * 0.0012;
   const jolt = () => (Math.random() - 0.5) * shake;
   const chase = new THREE.Vector3(Math.sin(0.4 + yaw) * 24, 8, Math.cos(0.4 + yaw) * 24);
   camera.position.lerpVectors(chase, new THREE.Vector3(train.position.x, 3.6, 0), blend);
   camera.position.x += jolt();
   camera.position.y += jolt();
   camera.position.z -= pos;
+  // running vibration, stronger in the cab
+  const buzz = Math.min(1, speed / 25) * (0.008 + 0.022 * blend);
+  camera.position.x += Math.sin(pos * 2.3) * buzz * 0.5;
+  camera.position.y += (Math.sin(pos * 4.1) + Math.sin(pos * 6.7)) * buzz * 0.5;
   const look = new THREE.Vector3(0, 2, 4).lerp(new THREE.Vector3(0, 2.6, -30), blend);
   look.z -= pos;
   camera.lookAt(look);
@@ -222,7 +225,7 @@ function loop(t) {
   const lev = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
   const goal = next < 5 ? names[next] + ' in ' + Math.round(stations[next] - pos) + ' m' : 'End of line';
   document.getElementById('hud').textContent =
-    `Speed ${Math.round(speed * 3.6)} km/h (limit ${limit()})   Lever ${lev}\n${goal}   Score ${Math.round(score)}\n${msg}`;
+    `Speed ${Math.round(speed * 3.6)} km/h (limit ${limit()})   Lever ${lev}   Stop in ~${Math.round(dynamics.stopping(lever, speed, 120 + load))} m\n${goal}   Score ${Math.round(score)}\n${msg}`;
   requestAnimationFrame(loop);
 }
 

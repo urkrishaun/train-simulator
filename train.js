@@ -21,11 +21,37 @@ function buildTrain(train, renderer) {
     tail = std('#ff2020', 0, .3, { emissive: '#ff0000', emissiveIntensity: .9 });
 
   // parts are collected per material and merged, to keep draw calls low
-  function builder(parent) {
+  // each vehicle has running gear on the rails and a body riding on springs
+  const vehicles = [5.75, 18.75, 31.25].map(centre => {
+    const root = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Group();
+    pivot.position.set(0, 1.4, centre);
+    body.position.set(0, -1.4, -centre);
+    pivot.add(body);
+    root.add(pivot);
+    train.add(root);
+    return { centre, root, pivot, body, heave: 0, vy: 0, pitch: 0, vp: 0, roll: 0, vr: 0, slack: 0, vs: 0, joint: [0, 0] };
+  });
+  const links = [12.25, 24.95].map(z => {
+    const g = new THREE.Group();
+    g.userData.z = z;
+    train.add(g);
+    return g;
+  });
+  const vehicleAt = z => vehicles[z < 12.25 ? 0 : z < 24.95 ? 1 : 2];
+
+  function builder(parent, split) {
     const bins = new Map();
     const add = (geo, m) => {
-      if (!bins.has(m)) bins.set(m, []);
-      bins.get(m).push(geo.index ? geo.toNonIndexed() : geo);
+      let owner = parent;
+      if (split) {
+        geo.computeBoundingBox();
+        const c = geo.boundingBox.getCenter(new THREE.Vector3());
+        const link = links.find(l => Math.abs(c.z - l.userData.z) < .85);
+        owner = link || (c.y < 1.25 ? vehicleAt(c.z).root : vehicleAt(c.z).body);
+      }
+      const key = owner.uuid + m.uuid;
+      if (!bins.has(key)) bins.set(key, { owner, m, list: [] });
+      bins.get(key).list.push(geo.index ? geo.toNonIndexed() : geo);
     };
     return {
       add,
@@ -37,7 +63,7 @@ function buildTrain(train, renderer) {
         add(g.translate(x, y, z), m);
       },
       finish() {
-        bins.forEach((list, m) => {
+        bins.forEach(({ owner, m, list }) => {
           const geo = new THREE.BufferGeometry();
           ['position', 'normal'].forEach(name => {
             const data = [];
@@ -46,12 +72,12 @@ function buildTrain(train, renderer) {
           });
           const mesh = new THREE.Mesh(geo, m);
           mesh.castShadow = mesh.receiveShadow = true;
-          parent.add(mesh);
+          owner.add(mesh);
         });
       }
     };
   }
-  const b = builder(train);
+  const b = builder(train, true);
   const shape = pts => new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
   const extrude = (pts, depth) => new THREE.ExtrudeGeometry(shape(pts),
     { depth, bevelEnabled: true, bevelSize: .08, bevelThickness: .08, bevelSegments: 3 });
@@ -132,7 +158,7 @@ function buildTrain(train, renderer) {
       [-.9, .9].forEach(o => {
         const set = new THREE.Group();
         set.position.set(0, .9, z + o);
-        train.add(set);
+        vehicleAt(z).root.add(set);
         const w = builder(set);
         w.rod(.08, 1.9, dark, 0, 0, 0);
         [-1, 1].forEach(s => {
@@ -166,5 +192,44 @@ function buildTrain(train, renderer) {
   });
   b.finish();
 
-  return { update: pos => wheelsets.forEach(w => w.rotation.x = -pos / .45) };
+  let lastSpeed = 0, accel = 0;
+  // damped spring: returns the new [value, velocity]
+  const spring = (x, v, target, k, c, dt) => {
+    v += ((target - x) * k - v * c) * dt;
+    return [x + v * dt, v];
+  };
+  return {
+    update(pos, speed, dt) {
+      wheelsets.forEach(w => w.rotation.x = -pos / .45);
+      if (!dt) return;
+      const raw = Math.max(-3, Math.min(3, (speed - lastSpeed) / dt));
+      lastSpeed = speed;
+      accel += (raw - accel) * Math.min(1, dt * 6);
+      const run = Math.min(1, speed / 25);
+      vehicles.forEach((v, i) => {
+        // a small kick each time a bogie crosses a rail joint (every 18 m)
+        [-3.45, 3.45].forEach((offset, k) => {
+          const joint = Math.floor((pos - v.centre - offset) / 18);
+          if (joint !== v.joint[k]) {
+            v.joint[k] = joint;
+            v.vy -= .14 * run;
+            v.vp += (k ? .012 : -.012) * run;
+            v.vr += (Math.random() - .5) * .05 * run;
+          }
+        });
+        const sway = Math.sin(pos * .21 + i * 2.1) * .006 * run;
+        [v.heave, v.vy] = spring(v.heave, v.vy, 0, 90, 7, dt);
+        [v.pitch, v.vp] = spring(v.pitch, v.vp, accel * .007, 30, 5, dt);
+        [v.roll, v.vr] = spring(v.roll, v.vr, sway, 25, 3.5, dt);
+        // coupler slack: coaches trail when pulling and bunch up when braking
+        [v.slack, v.vs] = spring(v.slack, v.vs, i * accel * .07, 22, 4, dt);
+        v.pivot.position.y = 1.4 + v.heave + Math.sin(pos * 5 + i) * .004 * run;
+        v.pivot.rotation.set(v.pitch, 0, v.roll);
+        v.root.position.z = Math.max(-.14, Math.min(.14, v.slack));
+      });
+      links.forEach((g, i) => {
+        g.position.z = (vehicles[i].root.position.z + vehicles[i + 1].root.position.z) / 2;
+      });
+    }
+  };
 }
