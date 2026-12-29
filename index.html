@@ -3,68 +3,104 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mini Train Simulator</title>
+<title>Train Simulator 3D</title>
 <style>
-  body{margin:0;background:#101820;color:#eee;font-family:system-ui,sans-serif;text-align:center}
-  main{max-width:800px;margin:auto;padding:12px}
-  canvas{width:100%;border-radius:10px;display:block}
-  .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
-  .hud div{background:#1d2a36;border-radius:8px;padding:8px}
-  .hud b{display:block;font-size:1.3rem}
-  button{font-size:1.1rem;padding:14px 18px;margin:4px;border:0;border-radius:8px;background:#f2b134;color:#111}
-  #msg{min-height:1.5em;color:#8fe388}
+  body{margin:0;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+  #hud,#bar{position:fixed;left:0;right:0;text-align:center;padding:8px}
+  #hud{top:0;background:#14324acc;white-space:pre-line;line-height:1.6}
+  #bar{bottom:0}
+  button{font-size:1rem;padding:12px 14px;margin:3px;border:0;border-radius:8px;background:#ffc233;color:#14324a}
 </style>
 </head>
 <body>
-<main>
-  <h2>🚆 Mini Train Simulator</h2>
-  <canvas id="c" width="800" height="300"></canvas>
-  <div class="hud">
-    <div>Speed<b id="spd"></b></div>
-    <div>Limit<b id="lim"></b></div>
-    <div>Lever<b id="lev"></b></div>
-    <div>Next station<b id="dist"></b></div>
-    <div>Stop<b id="stn"></b></div>
-    <div>Score<b id="scr"></b></div>
-  </div>
-  <p id="msg"></p>
-  <button id="up">▲ Power</button>
-  <button id="down">▼ Brake</button>
-  <button id="stop">⛔ Emergency</button>
-  <button id="reset">↻ Restart</button>
-  <p>Keys: ↑ / ↓ move the lever, Space = emergency brake, R = restart.<br>
-  Stop with the train's nose within 15 m of the red marker.</p>
-</main>
+<div id="hud">Loading...</div>
+<div id="bar">
+  <button id="up">▲ Power</button><button id="down">▼ Brake</button>
+  <button id="stop">Emergency</button><button id="cam">Camera</button><button id="reset">Restart</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const $ = id => document.getElementById(id);
-const ctx = $('c').getContext('2d');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fd3f0');
+scene.fog = new THREE.Fog('#9fd3f0', 80, 450);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight('#ffffff', '#4a6b35', 0.9));
+const sun = new THREE.DirectionalLight('#fff2cc', 0.6);
+sun.position.set(30, 50, 20);
+scene.add(sun);
+
+const mat = c => new THREE.MeshLambertMaterial({ color: c });
+function box(w, h, d, color, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+// Ground and track
+box(600, 1, 6000, '#6aa84f', 0, -0.6, -2500);
+box(5, 0.2, 6000, '#8d8478', 0, 0, -2500);
+[-0.8, 0.8].forEach(x => box(0.15, 0.2, 6000, '#4a4a52', x, 0.35, -2500));
+const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.15, 0.5), mat('#5c4033'), 3000);
+const spot = new THREE.Object3D();
+for (let i = 0; i < 3000; i++) {
+  spot.position.set(0, 0.17, 200 - i * 1.8);
+  spot.updateMatrix();
+  sleepers.setMatrixAt(i, spot.matrix);
+}
+scene.add(sleepers);
+
+// Trees
+const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.4, 3), mat('#6b4226'), 700);
+const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 6, 7), mat('#2d6a4f'), 700);
+for (let i = 0; i < 700; i++) {
+  const x = (i % 2 ? 1 : -1) * (12 + Math.random() * 60);
+  const z = 100 - Math.random() * 5200;
+  spot.position.set(x, 1.5, z); spot.updateMatrix(); trunks.setMatrixAt(i, spot.matrix);
+  spot.position.y = 5.5; spot.updateMatrix(); leaves.setMatrixAt(i, spot.matrix);
+}
+scene.add(trunks, leaves);
+
+// Stations: red posts mark where the nose should stop
 const names = ['Maple', 'Riverside', 'Hillcrest', 'Lakeview', 'Terminus'];
 const stations = [600, 1500, 2600, 3500, 4700];
-let pos, speed, lever, next, score, dwell, last;
+stations.forEach(s => {
+  box(5, 1, 60, '#c9c9c9', -5, 0.5, -s + 30);
+  box(6, 0.4, 24, '#b23a48', -6, 5, -s + 30);
+  [20, 40].forEach(d => box(0.3, 4, 0.3, '#444444', -6, 3, -s + d));
+  [-2.8, 2.8].forEach(x => box(0.3, 4, 0.3, '#d62828', x, 2, -s));
+});
 
+// Train: nose at local z = 0
+const train = new THREE.Group();
+scene.add(train);
+[[0, '#e63946'], [13, '#1d3557'], [25.5, '#1d3557']].forEach(([z, color]) => {
+  box(2.6, 2.6, 11.5, color, 0, 2.4, z + 5.75, train);
+  box(2.7, 0.3, 11.5, '#dddddd', 0, 3.85, z + 5.75, train);
+  [-1.32, 1.32].forEach(x => box(0.05, 0.9, 9, '#f1faee', x, 2.9, z + 5.75, train));
+  [1.5, 3, 8.5, 10].forEach(w => box(2, 0.9, 0.9, '#222222', 0, 0.9, z + w, train));
+});
+box(2, 1, 0.1, '#f1faee', 0, 2.9, -0.03, train);
+
+let pos, speed, lever, next, score, dwell, msg, last, view = 0;
 function reset() {
   pos = speed = lever = next = score = dwell = 0;
-  $('msg').textContent = 'Push Power to depart.';
+  msg = 'Push Power to depart.';
 }
-
-function move(step) {
-  lever = Math.max(-4, Math.min(4, lever + step));
-}
-
-function limit() {
-  return next < stations.length && stations[next] - pos < 250 ? 50 : 80;
-}
+const move = step => lever = Math.max(-4, Math.min(4, lever + step));
+const limit = () => next < 5 && stations[next] - pos < 250 ? 50 : 80;
 
 function update(dt) {
-  if (next >= stations.length) return;
+  if (next >= 5) return;
   if (dwell > 0) {
     dwell -= dt;
     speed = 0;
     if (dwell <= 0) {
       next++;
-      $('msg').textContent = next < stations.length
-        ? 'Doors closed. Depart when ready.'
-        : 'Line complete! Final score: ' + Math.round(score);
+      msg = next < 5 ? 'Doors closed. Depart when ready.' : 'Line complete!';
     }
     return;
   }
@@ -72,92 +108,60 @@ function update(dt) {
   if (speed > 0) accel -= 0.02 + 0.0004 * speed * speed;
   speed = Math.max(0, Math.min(35, speed + accel * dt));
   pos += speed * dt;
-
   if (speed * 3.6 > limit() + 2) {
     score = Math.max(0, score - 5 * dt);
-    $('msg').textContent = 'Overspeed! Slow down.';
+    msg = 'Overspeed! Slow down.';
   }
-
   const gap = stations[next] - pos;
   if (speed === 0 && lever <= 0 && Math.abs(gap) <= 15) {
     const points = Math.round(100 - Math.abs(gap) * 4);
     score += points;
     dwell = 3;
     lever = 0;
-    $('msg').textContent = names[next] + ': +' + points + ' points. Boarding...';
+    msg = names[next] + ': +' + points + ' points. Boarding...';
   } else if (gap < -40) {
-    $('msg').textContent = 'You missed ' + names[next] + '! -50';
+    msg = 'You missed ' + names[next] + '! -50';
     score = Math.max(0, score - 50);
     next++;
   }
-}
-
-function draw() {
-  const X = m => 350 + (m - pos) * 3;
-  const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-  rect(0, 0, 800, 220, '#8ecae6');
-  rect(0, 220, 800, 80, '#5a8f3c');
-  // Trees scroll slower for a sense of depth
-  for (let i = 0; i < 9; i++) {
-    const x = ((i * 110 - pos) % 990 + 990) % 990 - 90;
-    rect(x + 14, 190, 8, 30, '#6b4226');
-    rect(x, 150, 36, 45, '#2d6a4f');
-  }
-  stations.forEach((s, i) => {
-    rect(X(s) - 200, 205, 220, 15, '#bbb');
-    rect(X(s), 120, 5, 100, '#d62828');
-    ctx.fillStyle = '#111';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText(names[i], X(s) - 80, 130);
-  });
-  rect(0, 252, 800, 5, '#444');
-  for (let i = 0; i < 28; i++) rect(i * 30 - (pos * 3) % 30, 257, 14, 7, '#5c4033');
-  // Coaches and engine, nose at x = 350
-  [40, 150].forEach(x => {
-    rect(x, 200, 100, 42, '#1d3557');
-    for (let w = 0; w < 4; w++) rect(x + 8 + w * 23, 208, 16, 14, '#f1faee');
-  });
-  rect(260, 195, 90, 47, '#e63946');
-  rect(320, 203, 24, 16, '#f1faee');
-  ctx.fillStyle = '#222';
-  [55, 125, 165, 235, 278, 332].forEach(x => {
-    ctx.beginPath();
-    ctx.arc(x, 243, 9, 0, 7);
-    ctx.fill();
-  });
-}
-
-function hud() {
-  $('spd').textContent = Math.round(speed * 3.6) + ' km/h';
-  $('lim').textContent = limit() + ' km/h';
-  $('lev').textContent = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
-  const done = next >= stations.length;
-  $('dist').textContent = done ? '-' : Math.round(stations[next] - pos) + ' m';
-  $('stn').textContent = done ? 'End' : names[next];
-  $('scr').textContent = Math.round(score);
 }
 
 function loop(t) {
   const dt = Math.min(0.05, (t - (last || t)) / 1000);
   last = t;
   update(dt);
-  draw();
-  hud();
+  train.position.z = -pos;
+  train.visible = view === 0;
+  if (view === 0) {
+    camera.position.set(9, 8, -pos + 22);
+    camera.lookAt(0, 2, -pos - 8);
+  } else {
+    camera.position.set(0, 3.6, -pos);
+    camera.lookAt(0, 2.6, -pos - 30);
+  }
+  renderer.render(scene, camera);
+  const lev = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
+  const goal = next < 5 ? names[next] + ' in ' + Math.round(stations[next] - pos) + ' m' : 'End of line';
+  document.getElementById('hud').textContent =
+    `Speed ${Math.round(speed * 3.6)} km/h (limit ${limit()})   Lever ${lev}\n${goal}   Score ${Math.round(score)}\n${msg}`;
   requestAnimationFrame(loop);
 }
 
-$('up').onclick = () => move(1);
-$('down').onclick = () => move(-1);
-$('stop').onclick = () => lever = -5;
-$('reset').onclick = reset;
+const actions = {
+  up: () => move(1), down: () => move(-1), stop: () => lever = -5,
+  cam: () => view = 1 - view, reset
+};
+Object.keys(actions).forEach(id => document.getElementById(id).onclick = actions[id]);
+const keys = { ArrowUp: 'up', ArrowDown: 'down', ' ': 'stop', c: 'cam', r: 'reset' };
 addEventListener('keydown', e => {
-  if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
-  if (e.key === 'ArrowUp') move(1);
-  if (e.key === 'ArrowDown') move(-1);
-  if (e.key === ' ') lever = -5;
-  if (e.key.toLowerCase() === 'r') reset();
+  const id = keys[e.key] || keys[e.key.toLowerCase()];
+  if (id) { e.preventDefault(); actions[id](); }
 });
-
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
 reset();
 requestAnimationFrame(loop);
 </script>
