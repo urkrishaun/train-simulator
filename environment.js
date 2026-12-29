@@ -222,10 +222,16 @@ function buildEnvironment(scene, renderer, camera) {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
+  const look = new THREE.Vector3();
   return {
     update() {
+      camera.getWorldDirection(look);
       horizon.position.set(camera.position.x, 0, camera.position.z);
-      chunks.forEach(c => c.group.visible = Math.abs(c.mid - camera.position.z) < 640);
+      // draw nearby chunks, and distant ones only if the camera faces them
+      chunks.forEach(c => {
+        const d = c.mid - camera.position.z;
+        c.group.visible = Math.abs(d) < 260 || (d * look.z > 0 && Math.abs(d) < 620);
+      });
     }
   };
 }

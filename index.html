@@ -16,13 +16,15 @@
 <div id="hud">Loading...</div>
 <div id="bar">
   <button id="up">▲ Power</button><button id="down">▼ Brake</button>
-  <button id="stop">Emergency</button><button id="horn">Horn</button><button id="time">Time +3h</button><button id="sky">Weather</button><button id="cam">Camera</button><button id="reset">Restart</button>
+  <button id="stop">Emergency</button><button id="horn">Horn</button><button id="time">Time +3h</button><button id="sky">Weather</button><button id="cam">Camera</button><button id="reset">Restart</button><button id="mute">Sound</button><button id="home">Menu</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="environment.js"></script>
 <script src="train.js"></script>
 <script src="physics.js"></script>
 <script src="weather.js"></script>
+<script src="sound.js"></script>
+<script src="menu.js"></script>
 <script src="lighting.js"></script>
 <script>
 const scene = new THREE.Scene();
@@ -87,6 +89,9 @@ const lighting = setupLighting(renderer, scene, camera, sun);
 
 const weather = setupWeather(scene, renderer, camera, sun, train);
 const dynamics = makeDynamics();
+const sound = makeSound();
+const menu = setupMenu({ scene, renderer, camera, sun, lighting, sound });
+let hudTime = 0;
 let load, shake = 0, blend = 0, yaw = 0, drag = null;
 let pos, speed, lever, next, score, dwell, msg, last, view = 0;
 function reset() {
@@ -201,7 +206,9 @@ function update(dt) {
 function loop(t) {
   const dt = Math.min(0.05, (t - (last || t)) / 1000);
   last = t;
-  update(dt);
+  if (!menu.open) update(dt);
+  menu.tune(dt);
+  sound.update(pos, speed, lever, weather.label.includes('Rain'));
   train.position.z = -pos;
   model.update(pos, speed, dt);
   blend += (view - blend) * (1 - Math.exp(-4 * dt));
@@ -215,8 +222,8 @@ function loop(t) {
   camera.position.z -= pos;
   // running vibration, stronger in the cab
   const buzz = Math.min(1, speed / 25) * (0.008 + 0.022 * blend);
-  camera.position.x += Math.sin(pos * 2.3) * buzz * 0.5;
-  camera.position.y += (Math.sin(pos * 4.1) + Math.sin(pos * 6.7)) * buzz * 0.5;
+  camera.position.x += Math.sin(pos * 0.7) * buzz * 0.25;
+  camera.position.y += (Math.sin(pos * 0.9) + Math.sin(pos * 1.4)) * buzz * 0.25;
   const look = new THREE.Vector3(0, 2, 4).lerp(new THREE.Vector3(0, 2.6, -30), blend);
   look.z -= pos;
   camera.lookAt(look);
@@ -227,20 +234,21 @@ function loop(t) {
   lighting.render(dt);
   const lev = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
   const goal = next < 5 ? names[next] + ' in ' + Math.round(stations[next] - pos) + ' m' : 'End of line';
-  document.getElementById('hud').textContent =
+  if ((hudTime += dt) > 0.1) document.getElementById('hud').textContent =
     `Speed ${Math.round(speed * 3.6)} km/h (limit ${limit()})   Lever ${lev}   Stop in ~${Math.round(dynamics.stopping(lever, speed, 120 + load))} m\n${goal}   Score ${Math.round(score)}   ${weather.label}\n${msg}`;
+  if (hudTime > 0.1) hudTime = 0;
   requestAnimationFrame(loop);
 }
 
 const actions = {
   up: () => move(1), down: () => move(-1), stop: () => lever = -5,
-  cam: () => view = 1 - view, reset, horn, time: () => weather.skipTime(), sky: () => weather.nextMode()
+  cam: () => view = 1 - view, reset, horn: () => { if (!menu.open) horn(); }, mute: () => sound.toggle(), home: () => menu.show(), time: () => weather.skipTime(), sky: () => weather.nextMode()
 };
 Object.keys(actions).forEach(id => document.getElementById(id).onclick = actions[id]);
 const keys = { ArrowUp: 'up', ArrowDown: 'down', ' ': 'stop', c: 'cam', r: 'reset', h: 'horn', t: 'time', v: 'sky' };
 addEventListener('keydown', e => {
   const id = keys[e.key] || keys[e.key.toLowerCase()];
-  if (id) { e.preventDefault(); actions[id](); }
+  if (id && !menu.open) { e.preventDefault(); actions[id](); }
 });
 const el = renderer.domElement;
 el.onpointerdown = e => { drag = e.clientX; el.setPointerCapture(e.pointerId); };

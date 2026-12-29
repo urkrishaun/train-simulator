@@ -130,19 +130,19 @@ function setupLighting(renderer, scene, camera, sun) {
   let slow = 0;
 
   return {
+    setAO(on) { post.uniforms.ao.value = on ? 1 : 0; slow = 0; },
     render(dt) {
       // if frames stay slow, drop ambient occlusion and resolution
       slow = dt > .03 ? slow + 1 : Math.max(0, slow - 1);
       if (slow > 90 && post.uniforms.ao.value) {
         post.uniforms.ao.value = 0;
-        renderer.setPixelRatio(1);
       }
       // move the shadow map in whole texels to stop edges shimmering
       const step = 96 / sun.shadow.mapSize.x;
       const shift = Math.round(sun.target.position.z / step) * step - sun.target.position.z;
       sun.position.z += shift;
       sun.target.position.z += shift;
-      casters.forEach(c => c.o.castShadow = Math.abs(c.z - camera.position.z) < 300);
+      casters.forEach(c => c.o.castShadow = Math.abs(c.z - camera.position.z) < 140);
 
       if (!supported) return renderer.render(scene, camera);
       renderer.getDrawingBufferSize(size);

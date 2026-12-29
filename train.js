@@ -223,7 +223,7 @@ function buildTrain(train, renderer) {
         [v.roll, v.vr] = spring(v.roll, v.vr, sway, 25, 3.5, dt);
         // coupler slack: coaches trail when pulling and bunch up when braking
         [v.slack, v.vs] = spring(v.slack, v.vs, i * accel * .07, 22, 4, dt);
-        v.pivot.position.y = 1.4 + v.heave + Math.sin(pos * 5 + i) * .004 * run;
+        v.pivot.position.y = 1.4 + v.heave + Math.sin(pos * .9 + i) * .004 * run;
         v.pivot.rotation.set(v.pitch, 0, v.roll);
         v.root.position.z = Math.max(-.14, Math.min(.14, v.slack));
       });
