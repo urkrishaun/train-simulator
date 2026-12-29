@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Train Simulator</title>
+<style>
+  body{margin:0;background:#101820;color:#eee;font-family:system-ui,sans-serif;text-align:center}
+  main{max-width:800px;margin:auto;padding:12px}
+  canvas{width:100%;border-radius:10px;display:block}
+  .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+  .hud div{background:#1d2a36;border-radius:8px;padding:8px}
+  .hud b{display:block;font-size:1.3rem}
+  button{font-size:1.1rem;padding:14px 18px;margin:4px;border:0;border-radius:8px;background:#f2b134;color:#111}
+  #msg{min-height:1.5em;color:#8fe388}
+</style>
+</head>
+<body>
+<main>
+  <h2>🚆 Mini Train Simulator</h2>
+  <canvas id="c" width="800" height="300"></canvas>
+  <div class="hud">
+    <div>Speed<b id="spd"></b></div>
+    <div>Limit<b id="lim"></b></div>
+    <div>Lever<b id="lev"></b></div>
+    <div>Next station<b id="dist"></b></div>
+    <div>Stop<b id="stn"></b></div>
+    <div>Score<b id="scr"></b></div>
+  </div>
+  <p id="msg"></p>
+  <button id="up">▲ Power</button>
+  <button id="down">▼ Brake</button>
+  <button id="stop">⛔ Emergency</button>
+  <button id="reset">↻ Restart</button>
+  <p>Keys: ↑ / ↓ move the lever, Space = emergency brake, R = restart.<br>
+  Stop with the train's nose within 15 m of the red marker.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ctx = $('c').getContext('2d');
+const names = ['Maple', 'Riverside', 'Hillcrest', 'Lakeview', 'Terminus'];
+const stations = [600, 1500, 2600, 3500, 4700];
+let pos, speed, lever, next, score, dwell, last;
+
+function reset() {
+  pos = speed = lever = next = score = dwell = 0;
+  $('msg').textContent = 'Push Power to depart.';
+}
+
+function move(step) {
+  lever = Math.max(-4, Math.min(4, lever + step));
+}
+
+function limit() {
+  return next < stations.length && stations[next] - pos < 250 ? 50 : 80;
+}
+
+function update(dt) {
+  if (next >= stations.length) return;
+  if (dwell > 0) {
+    dwell -= dt;
+    speed = 0;
+    if (dwell <= 0) {
+      next++;
+      $('msg').textContent = next < stations.length
+        ? 'Doors closed. Depart when ready.'
+        : 'Line complete! Final score: ' + Math.round(score);
+    }
+    return;
+  }
+  let accel = lever > 0 ? lever * 0.25 : lever === -5 ? -2 : lever * 0.35;
+  if (speed > 0) accel -= 0.02 + 0.0004 * speed * speed;
+  speed = Math.max(0, Math.min(35, speed + accel * dt));
+  pos += speed * dt;
+
+  if (speed * 3.6 > limit() + 2) {
+    score = Math.max(0, score - 5 * dt);
+    $('msg').textContent = 'Overspeed! Slow down.';
+  }
+
+  const gap = stations[next] - pos;
+  if (speed === 0 && lever <= 0 && Math.abs(gap) <= 15) {
+    const points = Math.round(100 - Math.abs(gap) * 4);
+    score += points;
+    dwell = 3;
+    lever = 0;
+    $('msg').textContent = names[next] + ': +' + points + ' points. Boarding...';
+  } else if (gap < -40) {
+    $('msg').textContent = 'You missed ' + names[next] + '! -50';
+    score = Math.max(0, score - 50);
+    next++;
+  }
+}
+
+function draw() {
+  const X = m => 350 + (m - pos) * 3;
+  const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  rect(0, 0, 800, 220, '#8ecae6');
+  rect(0, 220, 800, 80, '#5a8f3c');
+  // Trees scroll slower for a sense of depth
+  for (let i = 0; i < 9; i++) {
+    const x = ((i * 110 - pos) % 990 + 990) % 990 - 90;
+    rect(x + 14, 190, 8, 30, '#6b4226');
+    rect(x, 150, 36, 45, '#2d6a4f');
+  }
+  stations.forEach((s, i) => {
+    rect(X(s) - 200, 205, 220, 15, '#bbb');
+    rect(X(s), 120, 5, 100, '#d62828');
+    ctx.fillStyle = '#111';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText(names[i], X(s) - 80, 130);
+  });
+  rect(0, 252, 800, 5, '#444');
+  for (let i = 0; i < 28; i++) rect(i * 30 - (pos * 3) % 30, 257, 14, 7, '#5c4033');
+  // Coaches and engine, nose at x = 350
+  [40, 150].forEach(x => {
+    rect(x, 200, 100, 42, '#1d3557');
+    for (let w = 0; w < 4; w++) rect(x + 8 + w * 23, 208, 16, 14, '#f1faee');
+  });
+  rect(260, 195, 90, 47, '#e63946');
+  rect(320, 203, 24, 16, '#f1faee');
+  ctx.fillStyle = '#222';
+  [55, 125, 165, 235, 278, 332].forEach(x => {
+    ctx.beginPath();
+    ctx.arc(x, 243, 9, 0, 7);
+    ctx.fill();
+  });
+}
+
+function hud() {
+  $('spd').textContent = Math.round(speed * 3.6) + ' km/h';
+  $('lim').textContent = limit() + ' km/h';
+  $('lev').textContent = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
+  const done = next >= stations.length;
+  $('dist').textContent = done ? '-' : Math.round(stations[next] - pos) + ' m';
+  $('stn').textContent = done ? 'End' : names[next];
+  $('scr').textContent = Math.round(score);
+}
+
+function loop(t) {
+  const dt = Math.min(0.05, (t - (last || t)) / 1000);
+  last = t;
+  update(dt);
+  draw();
+  hud();
+  requestAnimationFrame(loop);
+}
+
+$('up').onclick = () => move(1);
+$('down').onclick = () => move(-1);
+$('stop').onclick = () => lever = -5;
+$('reset').onclick = reset;
+addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
+  if (e.key === 'ArrowUp') move(1);
+  if (e.key === 'ArrowDown') move(-1);
+  if (e.key === ' ') lever = -5;
+  if (e.key.toLowerCase() === 'r') reset();
+});
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
