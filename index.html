@@ -20,6 +20,7 @@
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="environment.js"></script>
+<script src="materials.js"></script>
 <script src="train.js"></script>
 <script src="physics.js"></script>
 <script src="weather.js"></script>
@@ -57,6 +58,7 @@ function box(w, h, d, color, x, y, z, parent = scene) {
 }
 
 const env = buildEnvironment(scene, renderer, camera);
+setupMaterials(renderer, env.materials);
 
 // Stations: red posts mark where the nose should stop
 const names = ['Maple', 'Riverside', 'Hillcrest', 'Lakeview', 'Terminus'];

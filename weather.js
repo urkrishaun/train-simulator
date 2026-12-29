@@ -45,6 +45,9 @@ function setupWeather(scene, renderer, camera, sun, train) {
       m.onBeforeCompile = s => {
         s.uniforms.time = uniforms.time;
         s.uniforms.wind = uniforms.wind;
+        // keep the same normals on both sides of a leaf card
+        s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
+          'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
         s.vertexShader = 'uniform float time, wind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
           vec3 root = instanceMatrix[3].xyz;
           float gust = sin(time * 1.7 + root.x * 0.3 + root.z * 0.2 + position.x) * wind;

@@ -8,6 +8,8 @@ function setupLighting(renderer, scene, camera, sun) {
   for (let i = 0; i < dome.attributes.position.count; i++) {
     const y = dome.attributes.position.getY(i) / 10;
     const c = horizon.clone().lerp(y > 0 ? zenith : earth, Math.min(1, Math.abs(y) * (y > 0 ? 1.5 : 5)));
+    const x = dome.attributes.position.getX(i), z = dome.attributes.position.getZ(i), a = Math.atan2(x, z);
+    if (y > -.05 && y < .1 + .06 * Math.sin(a * 9) * Math.sin(a * 23)) c.setRGB(.05, .085, .035);
     cols.push(c.r, c.g, c.b);
   }
   dome.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -144,7 +146,7 @@ function setupLighting(renderer, scene, camera, sun) {
       sun.target.position.z += shift;
       casters.forEach(c => c.o.castShadow = Math.abs(c.z - camera.position.z) < 140);
 
-      if (!supported) return renderer.render(scene, camera);
+      if (!supported || !post.uniforms.ao.value) return renderer.render(scene, camera);
       renderer.getDrawingBufferSize(size);
       if (size.x !== target.width || size.y !== target.height) target.setSize(size.x, size.y);
       const u = post.uniforms;

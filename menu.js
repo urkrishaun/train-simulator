@@ -31,7 +31,7 @@ function setupMenu({ scene, renderer, camera, sun, lighting, sound }) {
       if (sun.shadow.map) sun.shadow.map.dispose();
       sun.shadow.map = null;
     }
-    scale = [.8, 1, 1.25][level];
+    scale = [1, 1.5, 2][level];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale));
   }
   const api = {
@@ -41,8 +41,8 @@ function setupMenu({ scene, renderer, camera, sun, lighting, sound }) {
     tune(dt) {
       total += dt;
       if (++frames < 60) return;
-      const average = total / frames, max = [.8, 1, 1.25][level];
-      const next = average > .022 ? Math.max(.6, scale - .1) : average < .018 ? Math.min(max, scale + .05) : scale;
+      const average = total / frames, max = [1, 1.5, 2][level];
+      const next = average > .022 ? Math.max(.85, scale - .15) : average < .018 ? Math.min(max, scale + .05) : scale;
       if (next !== scale) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale = next));
       total = frames = 0;
     }

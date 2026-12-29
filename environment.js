@@ -69,7 +69,11 @@ function buildEnvironment(scene, renderer, camera) {
     const g = merge(list);
     // upward normals keep the foliage evenly lit
     const n = g.attributes.normal;
-    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+    const q = g.attributes.position, d = new THREE.Vector3();
+    for (let i = 0; i < n.count; i++) {
+      d.set(q.getX(i) / spreadX, (q.getY(i) - y) / spreadY + .35, q.getZ(i) / spreadX).normalize();
+      n.setXYZ(i, d.x, d.y, d.z);
+    }
     return g;
   }
   function trunk(h) {
@@ -85,8 +89,8 @@ function buildEnvironment(scene, renderer, camera) {
   const leafMat = foliage(leafTex);
   const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: .5 });
   const kinds = [
-    [trunk(5), clump(55, 3.3, 2.6, 6, 2.4)],   // broad
-    [trunk(7), clump(50, 1.9, 4, 7, 2)]        // tall
+    [trunk(5), clump(150, 3.3, 2.6, 6, 1.35)],   // broad
+    [trunk(7), clump(130, 1.9, 4, 7, 1.2)]       // tall
   ];
   const bushGeo = clump(14, 1, .6, .6, 1.3);
   const tuftGeo = merge([0, 1.05, 2.1].map(a => new THREE.PlaneGeometry(1, .7).translate(0, .35, 0).rotateY(a)));
@@ -103,7 +107,7 @@ function buildEnvironment(scene, renderer, camera) {
 
   const grass = texture(256, speckle(['#b9c2a0', '#8f9c72', '#d6d9b4', '#a39a76', '#7d8c5c'], 5000, 3, 7), 45, 30);
   const ground = std({ map: grass, vertexColors: true });
-  const green = new THREE.Color('#5f8c3a'), dry = new THREE.Color('#a3a05a'), dark = new THREE.Color('#3f6a2c');
+  const green = new THREE.Color('#d6ecbc'), dry = new THREE.Color('#fff0b8'), dark = new THREE.Color('#a9c296');
 
   const dummy = new THREE.Object3D();
   function scatter(group, geo, material, count, place, shadow) {
@@ -198,7 +202,13 @@ function buildEnvironment(scene, renderer, camera) {
       const ridge = .6 + .22 * Math.sin(a * 7 + layer) + .12 * Math.sin(a * 17) + .06 * Math.sin(a * 41);
       p.setY(i, p.getY(i) > 0 ? tall * ridge : -20);
     }
-    horizon.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false })));
+    const shades = [], base = new THREE.Color('#b4c8da'), top = new THREE.Color(color);
+    for (let i = 0; i < p.count; i++) {
+      const c = base.clone().lerp(top, p.getY(i) > 0 ? .9 : 0);
+      shades.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
+    horizon.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
   });
   horizon.add(new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -224,6 +234,7 @@ function buildEnvironment(scene, renderer, camera) {
 
   const look = new THREE.Vector3();
   return {
+    materials: { ground, ballast, wood, bark, leaf: leafMat, leafDepth },
     update() {
       camera.getWorldDirection(look);
       horizon.position.set(camera.position.x, 0, camera.position.z);
