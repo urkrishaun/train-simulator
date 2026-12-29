@@ -21,6 +21,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="environment.js"></script>
 <script src="train.js"></script>
+<script src="lighting.js"></script>
 <script>
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd3f0');
@@ -79,6 +80,8 @@ const cars = [1100, 2100, 3100, 4100].map(at => {
   return { at, g };
 });
 box(4, 1.6, 1, '#d62828', 0, 1.2, -4741);
+
+const lighting = setupLighting(renderer, scene, camera, sun);
 
 let force = 0, load, shake = 0, blend = 0, yaw = 0, drag = null;
 let pos, speed, lever, next, score, dwell, msg, last, view = 0;
@@ -215,7 +218,7 @@ function loop(t) {
   sun.position.set(30, 50, 20 - pos);
   sun.target.position.set(0, 0, -pos);
   env.update();
-  renderer.render(scene, camera);
+  lighting.render(dt);
   const lev = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
   const goal = next < 5 ? names[next] + ' in ' + Math.round(stations[next] - pos) + ' m' : 'End of line';
   document.getElementById('hud').textContent =
