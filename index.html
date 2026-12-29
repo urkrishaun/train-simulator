@@ -16,12 +16,13 @@
 <div id="hud">Loading...</div>
 <div id="bar">
   <button id="up">▲ Power</button><button id="down">▼ Brake</button>
-  <button id="stop">Emergency</button><button id="horn">Horn</button><button id="cam">Camera</button><button id="reset">Restart</button>
+  <button id="stop">Emergency</button><button id="horn">Horn</button><button id="time">Time +3h</button><button id="sky">Weather</button><button id="cam">Camera</button><button id="reset">Restart</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="environment.js"></script>
 <script src="train.js"></script>
 <script src="physics.js"></script>
+<script src="weather.js"></script>
 <script src="lighting.js"></script>
 <script>
 const scene = new THREE.Scene();
@@ -84,6 +85,7 @@ box(4, 1.6, 1, '#d62828', 0, 1.2, -4741);
 
 const lighting = setupLighting(renderer, scene, camera, sun);
 
+const weather = setupWeather(scene, renderer, camera, sun, train);
 const dynamics = makeDynamics();
 let load, shake = 0, blend = 0, yaw = 0, drag = null;
 let pos, speed, lever, next, score, dwell, msg, last, view = 0;
@@ -221,20 +223,21 @@ function loop(t) {
   sun.position.set(30, 50, 20 - pos);
   sun.target.position.set(0, 0, -pos);
   env.update();
+  weather.update(dt);
   lighting.render(dt);
   const lev = lever === -5 ? 'EMERG' : lever > 0 ? 'P' + lever : lever < 0 ? 'B' + -lever : 'Coast';
   const goal = next < 5 ? names[next] + ' in ' + Math.round(stations[next] - pos) + ' m' : 'End of line';
   document.getElementById('hud').textContent =
-    `Speed ${Math.round(speed * 3.6)} km/h (limit ${limit()})   Lever ${lev}   Stop in ~${Math.round(dynamics.stopping(lever, speed, 120 + load))} m\n${goal}   Score ${Math.round(score)}\n${msg}`;
+    `Speed ${Math.round(speed * 3.6)} km/h (limit ${limit()})   Lever ${lev}   Stop in ~${Math.round(dynamics.stopping(lever, speed, 120 + load))} m\n${goal}   Score ${Math.round(score)}   ${weather.label}\n${msg}`;
   requestAnimationFrame(loop);
 }
 
 const actions = {
   up: () => move(1), down: () => move(-1), stop: () => lever = -5,
-  cam: () => view = 1 - view, reset, horn
+  cam: () => view = 1 - view, reset, horn, time: () => weather.skipTime(), sky: () => weather.nextMode()
 };
 Object.keys(actions).forEach(id => document.getElementById(id).onclick = actions[id]);
-const keys = { ArrowUp: 'up', ArrowDown: 'down', ' ': 'stop', c: 'cam', r: 'reset', h: 'horn' };
+const keys = { ArrowUp: 'up', ArrowDown: 'down', ' ': 'stop', c: 'cam', r: 'reset', h: 'horn', t: 'time', v: 'sky' };
 addEventListener('keydown', e => {
   const id = keys[e.key] || keys[e.key.toLowerCase()];
   if (id) { e.preventDefault(); actions[id](); }
