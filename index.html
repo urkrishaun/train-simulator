@@ -20,6 +20,7 @@
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="environment.js"></script>
+<script src="train.js"></script>
 <script>
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd3f0');
@@ -65,13 +66,7 @@ stations.forEach(s => {
 // Train: nose at local z = 0
 const train = new THREE.Group();
 scene.add(train);
-[[0, '#e63946'], [13, '#1d3557'], [25.5, '#1d3557']].forEach(([z, color]) => {
-  box(2.6, 2.6, 11.5, color, 0, 2.4, z + 5.75, train);
-  box(2.7, 0.3, 11.5, '#dddddd', 0, 3.85, z + 5.75, train);
-  [-1.32, 1.32].forEach(x => box(0.05, 0.9, 9, '#f1faee', x, 2.9, z + 5.75, train));
-  [1.5, 3, 8.5, 10].forEach(w => box(2, 0.9, 0.9, '#222222', 0, 0.9, z + w, train));
-});
-box(2, 1, 0.1, '#f1faee', 0, 2.9, -0.03, train);
+const model = buildTrain(train, renderer);
 
 // Level crossings with cars, and a buffer stop at the end of the line
 const cars = [1100, 2100, 3100, 4100].map(at => {
@@ -203,6 +198,7 @@ function loop(t) {
   last = t;
   update(dt);
   train.position.z = -pos;
+  model.update(pos);
   blend += (view - blend) * (1 - Math.exp(-4 * dt));
   shake *= Math.exp(-3 * dt);
   train.visible = blend < 0.9;
